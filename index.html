@@ -1,0 +1,106 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#101827">
+<title>Nói & Dịch Việt – Đài Loan</title>
+<style>
+:root{color-scheme:dark;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif}
+*{box-sizing:border-box}body{margin:0;background:#101827;color:#f8fafc;min-height:100vh}
+main{max-width:560px;margin:auto;padding:28px 18px 40px}
+header{text-align:center;margin:8px 0 24px}header small{letter-spacing:3px;color:#67e8f9;font-weight:800}
+h1{font-size:25px;margin:9px 0}
+select,button{font:inherit}
+select{width:100%;padding:14px;border:1px solid #344256;border-radius:14px;background:#1c293b;color:white;font-weight:700}
+.card{background:#1b293b;border:1px solid #304057;border-radius:18px;padding:16px;margin-top:16px}
+.label{font-size:12px;font-weight:800;letter-spacing:1px;color:#67e8f9;margin-bottom:10px}
+.result{white-space:pre-wrap;overflow-wrap:anywhere;min-height:88px;font-size:19px;line-height:1.5;color:#f8fafc}
+.placeholder{color:#94a3b8}
+.actions{display:flex;gap:10px;margin-top:12px}
+button{border:0;border-radius:13px;padding:13px 15px;font-weight:750;cursor:pointer}
+.secondary{background:#334155;color:#fff;flex:1}
+.green{background:#16a34a;color:white}
+.mic{display:block;margin:22px auto 14px;width:172px;height:116px;border-radius:26px;background:#2563eb;color:white;font-size:16px}
+.mic.listening{background:#dc2626}
+#status{text-align:center;color:#cbd5e1;font-size:14px;min-height:40px;line-height:1.45}
+.note{font-size:12px;color:#94a3b8;text-align:center;line-height:1.5;margin-top:20px}
+</style>
+</head>
+<body>
+<main>
+<header><small>PHIÊN DỊCH CÁ NHÂN</small><h1>Việt Nam 🇻🇳 ⇄ Đài Loan 🇹🇼</h1></header>
+<select id="direction" aria-label="Chiều dịch">
+<option value="vi-zh">🇻🇳 Tiếng Việt → 中文（台灣）</option>
+<option value="zh-vi">🇹🇼 中文（台灣） → Tiếng Việt</option>
+</select>
+<section class="card">
+<div class="label" id="sourceLabel">TIẾNG VIỆT</div>
+<div id="source" class="result placeholder">Lời nói của bạn sẽ hiện ở đây…</div>
+</section>
+<section class="card">
+<div class="label" id="targetLabel">中文（台灣）</div>
+<div id="translated" class="result placeholder">Bản dịch sẽ hiện ở đây…</div>
+<div class="actions">
+<button class="secondary" id="speak" disabled>🔊 Nghe bản dịch</button>
+<button class="secondary" id="copy" disabled>Sao chép</button>
+</div>
+</section>
+<button class="mic" id="mic">🎙️<br>NHẤN ĐỂ NÓI</button>
+<div id="status">Chọn chiều dịch rồi nhấn micro để bắt đầu.</div>
+<div class="note">Cần kết nối internet. Trình duyệt cần được cấp quyền Microphone. Bản thử nghiệm sử dụng nhận diện giọng nói của trình duyệt và dịch vụ dịch bên ngoài; không dùng cho nội dung nhạy cảm.</div>
+</main>
+<script>
+const $ = id => document.getElementById(id);
+let recognition=null, listening=false, lastText="", lastTranslation="", currentVoiceLang="zh-TW";
+function config(){
+ const zh=$('direction').value==='vi-zh';
+ $('sourceLabel').textContent=zh?'TIẾNG VIỆT':'中文（台灣）';
+ $('targetLabel').textContent=zh?'中文（台灣）':'TIẾNG VIỆT';
+ currentVoiceLang=zh?'zh-TW':'vi-VN';
+}
+$('direction').addEventListener('change',()=>{stop();config();$('source').textContent='Lời nói của bạn sẽ hiện ở đây…';$('source').classList.add('placeholder');$('translated').textContent='Bản dịch sẽ hiện ở đây…';$('translated').classList.add('placeholder');$('status').textContent='Đã đổi chiều dịch.';lastText='';lastTranslation='';$('speak').disabled=true;$('copy').disabled=true;});
+function stop(){
+ if(recognition){try{recognition.stop()}catch(e){}}
+ listening=false;$('mic').classList.remove('listening');$('mic').innerHTML='🎙️<br>NHẤN ĐỂ NÓI';
+}
+function speak(text){
+ if(!text)return;
+ if(!('speechSynthesis' in window)){ $('status').textContent='Trình duyệt này chưa hỗ trợ đọc văn bản.';return;}
+ speechSynthesis.cancel();
+ const u=new SpeechSynthesisUtterance(text);u.lang=currentVoiceLang;u.rate=.88;speechSynthesis.speak(u);
+}
+async function translate(text){
+ if(!text.trim())return;
+ $('status').textContent='Đang dịch…';
+ const pair=$('direction').value==='vi-zh'?'vi|zh-TW':'zh-TW|vi';
+ try{
+  const url='https://api.mymemory.translated.net/get?q='+encodeURIComponent(text)+'&langpair='+encodeURIComponent(pair);
+  const r=await fetch(url);if(!r.ok)throw new Error('HTTP '+r.status);
+  const data=await r.json();const result=data?.responseData?.translatedText;
+  if(!result)throw new Error('Không có kết quả');
+  lastTranslation=result;$('translated').textContent=result;$('translated').classList.remove('placeholder');
+  $('speak').disabled=false;$('copy').disabled=false;$('status').textContent='Đã dịch xong.';speak(result);
+ }catch(e){$('status').textContent='Không dịch được. Kiểm tra mạng rồi thử lại.';}
+}
+function start(){
+ const SR=window.SpeechRecognition||window.webkitSpeechRecognition;
+ if(!SR){$('status').textContent='Safari/thiết bị này chưa hỗ trợ nhận diện giọng nói trong trình duyệt. Hãy thử Chrome hoặc dùng bản app native.';return;}
+ recognition=new SR();recognition.lang=$('direction').value==='vi-zh'?'vi-VN':'zh-TW';
+ recognition.interimResults=true;recognition.continuous=false;
+ recognition.onstart=()=>{$('status').textContent='Đang nghe… Nói xong hãy nhấn DỪNG.';};
+ recognition.onresult=e=>{
+  let text='';for(let i=e.resultIndex;i<e.results.length;i++)text+=e.results[i][0].transcript;
+  lastText=text;$('source').textContent=text;$('source').classList.remove('placeholder');
+  if(e.results[e.results.length-1].isFinal){stop();translate(text);}
+ };
+ recognition.onerror=e=>{$('status').textContent='Lỗi micro/nhận diện: '+e.error+'. Kiểm tra quyền Microphone rồi thử lại.';stop();};
+ recognition.onend=()=>{if(listening){stop();if(lastText)translate(lastText);}};
+ try{recognition.start();listening=true;$('mic').classList.add('listening');$('mic').innerHTML='■<br>DỪNG NGHE';}catch(e){$('status').textContent='Không thể bật micro. Hãy thử lại.';stop();}
+}
+$('mic').addEventListener('click',()=>listening?stop():start());
+$('speak').addEventListener('click',()=>speak(lastTranslation));
+$('copy').addEventListener('click',async()=>{try{await navigator.clipboard.writeText(lastTranslation);$('status').textContent='Đã sao chép bản dịch.';}catch(e){$('status').textContent='Không sao chép được trên trình duyệt này.';}});
+config();
+</script>
+</body></html>
